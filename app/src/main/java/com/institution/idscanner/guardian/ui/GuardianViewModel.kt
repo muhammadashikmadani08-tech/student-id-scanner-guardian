@@ -122,11 +122,7 @@ class GuardianViewModel(
     /** Notification history merged across owners, newest first. */
     val notifications: StateFlow<List<NotificationItem>> =
         combine(repositories.values.map { it.notifications }) { arrays ->
-            arrays.flatMap { it }.sortedWith(
-                compareByDescending<NotificationItem> {
-                    it.sentAt?.seconds ?: 0L
-                }.thenByDescending { it.sentAt?.nanoseconds ?: 0 }
-            )
+            arrays.flatMap { it }.sortedByDescending { it.sentAt?.time ?: 0L }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
