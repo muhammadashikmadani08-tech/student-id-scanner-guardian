@@ -14,22 +14,23 @@ import kotlinx.coroutines.tasks.await
  * account, keyed by the owner's Firebase UID).
  *
  * AUTHORIZATION — read this before changing anything here:
- * The guardian's verified phone number comes from the Firebase Auth
- * token (FirebaseUser.phoneNumber after Phone Auth), never from text
- * the user typed. [resolveLinks] runs a collectionGroup query on
- * "guardianLinks" where phone == that verified number. Each matching
- * document yields its ownerUid (from the document path
- * users/{ownerUid}/guardianLinks/{phone}) and its studentIds. This
- * repository then reads ONLY that owner's students/attendance/
- * holidays/notifications, and only the linked studentIds.
+ * The guardian's email comes from the Firebase Auth token
+ * (FirebaseUser.email after email/password sign-in, lowercased and
+ * trimmed), never from text the user typed. [resolveLinks] runs a
+ * collectionGroup query on "guardianLinks" where email == that
+ * verified email. Each matching document yields its ownerUid (from
+ * the document path users/{ownerUid}/guardianLinks/{linkId}) and its
+ * studentIds. This repository then reads ONLY that owner's
+ * students/attendance/holidays/notifications, and only the linked
+ * studentIds.
  *
  * HONEST LIMITS (also in README-GUARDIAN.md and firestore-guardian.rules):
  *  - The collectionGroup query needs a collection-group index on
- *    guardianLinks.phone (Firestore returns a create-index link on
+ *    guardianLinks.email (Firestore returns a create-index link on
  *    first failure) AND rules that allow it (see
  *    firestore-guardian.rules). Until both exist, resolution fails
  *    and the app shows an error instead of any data.
- *  - A guardian whose number is linked under several owner UIDs
+ *  - A guardian whose email is linked under several owner UIDs
  *    (children in different madrasas/accounts) gets ALL matching
  *    links; the UI merges them and the student selector spans owners.
  *  - No matching link means "not registered": the caller signs the
@@ -48,7 +49,7 @@ import kotlinx.coroutines.tasks.await
 class GuardianRepository(private val ownerUid: String) {
 
     /**
-     * Result of resolving a verified phone number against guardianLinks.
+     * Result of resolving a verified email against guardianLinks.
      * Declared directly on the class (not inside the companion object)
      * so `GuardianRepository.ResolveResult` resolves for callers and
      * `when` over it is exhaustive.
@@ -146,7 +147,7 @@ class GuardianRepository(private val ownerUid: String) {
     /**
      * Stores this device's FCM token on the guardian link document.
      * arrayUnion + merge: appends the token without touching
-     * studentIds, phone or any other field. Safe to call repeatedly
+     * studentIds, email, phone or any other field. Safe to call repeatedly
      * (arrayUnion de-duplicates) and safe if the token is unchanged.
      */
     suspend fun registerFcmToken(linkId: String, token: String) {
@@ -161,24 +162,27 @@ class GuardianRepository(private val ownerUid: String) {
     companion object {
 
         /**
-         * Finds every guardian link for the VERIFIED phone number.
-         * [verifiedPhone] must be FirebaseUser.phoneNumber (the value
-         * from the Auth token), not typed input. Uses a collectionGroup
-         * query so links under any owner UID are found. Requires the
-         * guardianLinks collection-group index and the guardian rules
-         * (see firestore-guardian.rules); on an index/rules failure
-         * Firestore throws and the caller shows [ResolveResult.Error]
-         * with a Bengali message instead of guessing.
+         * Finds every guardian link for the VERIFIED email.
+         * [verifiedEmail] must be FirebaseUser.email (the value
+         * from the Auth token, lowercased and trimmed), not typed
+         * input. Uses a collectionGroup query so links under any
+         * owner UID are found. Requires the guardianLinks
+         * collection-group index on the `email` field and the
+         * guardian rules (see firestore-guardian.rules); on an
+         * index/rules failure Firestore throws and the caller shows
+         * [ResolveResult.Error] with a Bengali message instead of
+         * guessing.
          */
-        suspend fun resolveLinks(verifiedPhone: String): ResolveResult {
+        suspend fun resolveLinks(verifiedEmail: String): ResolveResult {
             return try {
                 val db = FirebaseFirestore.getInstance()
+                val email = verifiedEmail.trim().lowercase()
                 val snap = db.collectionGroup("guardianLinks")
-                    .whereEqualTo("phone", verifiedPhone)
+                    .whereEqualTo("email", email)
                     .get()
                     .await()
                 val links = snap.documents.mapNotNull { doc ->
-                    // Owner UID comes from the path users/{uid}/guardianLinks/{phone}.
+                    // Owner UID comes from the path users/{uid}/guardianLinks/{linkId}.
                     val ownerUid = doc.reference.parent.parent?.id ?: return@mapNotNull null
                     val link = doc.toObject(GuardianLink::class.java) ?: return@mapNotNull null
                     ResolvedLink(ownerUid, doc.id, link)
