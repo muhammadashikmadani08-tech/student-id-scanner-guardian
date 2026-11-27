@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Approved mockup palette: deep green + gold. The cloud app uses a
+         lighter green (#1E4D2B); the guardian app uses #0b3d2e here. -->
+    <color name="guardian_green">#0b3d2e</color>
+    <color name="gold">#f5b301</color>
+</resources>
