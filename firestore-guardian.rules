@@ -1,0 +1,153 @@
+rules_version = '2';
+
+// Firestore security rules — GUARDIAN additions for Student ID Scanner.
+//
+// *** THIS FILE DOES NOT REPLACE firestore.rules ***
+// It documents the ADDITIONAL rules the guardian app needs, alongside
+// the existing owner rules. Merge instructions are at the bottom of
+// this file and in README-GUARDIAN.md. The merged result (owner block
+// + guardian blocks below, in one file) is what gets pasted into
+// Firebase console > Firestore Database > Rules and published.
+//
+// HOW GUARDIAN AUTHORIZATION WORKS
+// A guardian signs in with Firebase Phone Auth. Firebase puts the
+// verified number in the Auth token as request.auth.token.phone_number
+// (E.164, e.g. "+8801712345678"). The scanner app writes one document
+// per guardian at users/{ownerUid}/guardianLinks/{E164phone} with
+// { phone, studentIds[], fcmTokens[] }. A guardian may READ (only)
+// the data of owners who linked that number, and only the linked
+// students' documents. Guardians can NEVER write students,
+// attendance, holidays or settings — the only write allowed to a
+// guardian is appending their own FCM token to their own link
+// document (fcmTokens only, via arrayUnion).
+//
+// KNOWN LIMITS — READ BEFORE DEPLOYING (also in README-GUARDIAN.md):
+//  1. collectionGroup query: the guardian app finds its links with a
+//     collectionGroup("guardianLinks") query. That query is allowed
+//     by the guardianLinks match below AND needs a collection-group
+//     index on guardianLinks.phone (create it in the console —
+//     Firestore shows a create-index link on the first failed query).
+//     Until the index exists, login fails at the resolution step
+//     with a retry screen; no data is shown.
+//  2. List vs get: Firestore rules cannot filter a collection LIST
+//     down to "only the linked studentIds" — a list permission is
+//     all-or-nothing for the query. The rules below therefore allow
+//     `get` on a single student/attendance document ONLY when that
+//     student is linked, and allow `list` on students/attendance/
+//     holidays/notifications only to a guardian who has ANY link
+//     under that owner. The guardian CLIENT never issues a bare
+//     collection list for students (it reads one document per linked
+//     student) and queries attendance only with
+//     whereEqualTo("studentId", <linked id>). The residual risk is
+//     that a modified client holding a valid link could list the
+//     owner's whole students collection. If that risk is not
+//     acceptable, do not deploy the `list` grants: keep `get` only,
+//     and change the client's attendance/holiday/notification reads
+//     to per-document gets (they would then need known document ids
+//     or a different query shape). This trade-off is deliberate and
+//     documented — do not silently widen it.
+//  3. History is never readable by guardians (no rule grants it).
+//  4. A Google-signed-in owner has NO phone_number token claim, so
+//     these guardian rules grant owners nothing extra; owners keep
+//     using the existing owner block.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Existing owner rules (KEEP — copied from firestore.rules) ----
+    // A signed-in user may read/write only their OWN folder.
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ---- Guardian helpers ----
+    function verifiedPhone() {
+      return request.auth != null && request.auth.token.phone_number != null
+        ? request.auth.token.phone_number : null;
+    }
+
+    function guardianLinkDoc(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)/guardianLinks/$(verifiedPhone()));
+    }
+
+    function isLinkedGuardian(userId) {
+      return verifiedPhone() != null &&
+        exists(/databases/$(database)/documents/users/$(userId)/guardianLinks/$(verifiedPhone()));
+    }
+
+    function linkedStudentIds(userId) {
+      return isLinkedGuardian(userId)
+        ? guardianLinkDoc(userId).data.studentIds : [];
+    }
+
+    function isLinkedStudent(userId, studentId) {
+      return studentId in linkedStudentIds(userId);
+    }
+
+    // ---- Guardian links ----
+    // A guardian may read ONLY the link document whose id is their own
+    // verified number (this is what the collectionGroup query returns).
+    // Owners keep full access via the owner block above.
+    // Guardians may UPDATE only the fcmTokens field of their own link
+    // (arrayUnion from the app); create/delete stay owner-only.
+    match /users/{userId}/guardianLinks/{phone} {
+      allow get, list: if verifiedPhone() != null && verifiedPhone() == phone;
+      allow update: if verifiedPhone() != null && verifiedPhone() == phone &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmTokens']);
+    }
+
+    // ---- Students (read-only for guardians, linked students only) ----
+    match /users/{userId}/students/{studentId} {
+      allow get: if isLinkedStudent(userId, studentId);
+      // List grant: see limit #2 above. The client never lists.
+      allow list: if isLinkedGuardian(userId);
+    }
+
+    // ---- Attendance (read-only for guardians) ----
+    match /users/{userId}/attendance/{docId} {
+      allow get: if isLinkedStudent(userId, resource.data.studentId);
+      // List grant: see limit #2 above. The client queries only with
+      // whereEqualTo("studentId", <linked id>).
+      allow list: if isLinkedGuardian(userId);
+    }
+
+    // ---- Holidays (read-only for guardians of this owner) ----
+    match /users/{userId}/holidays/{docId} {
+      allow get, list: if isLinkedGuardian(userId);
+    }
+
+    // ---- Notification history (read-only for guardians of this owner) ----
+    match /users/{userId}/notifications/{docId} {
+      allow get, list: if isLinkedGuardian(userId);
+    }
+
+    // ---- Owner profile: institution name (read-only for guardians) ----
+    match /users/{userId}/settings/profile {
+      allow get: if isLinkedGuardian(userId);
+    }
+
+    // Deny everything else by default (including history for guardians).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+// MERGE INSTRUCTIONS
+//  1. Open Firebase console > Firestore Database > Rules for the
+//     student-id-scanner-cloud project.
+//  2. Replace the whole Rules content with THIS file (it already
+//     contains the owner block + the guardian blocks).
+//  3. Publish. Test in the Rules Playground as a Phone-Auth user:
+//     - get users/{ownerUid}/students/{linkedId} with
+//       auth.token.phone_number = the linked number -> allowed.
+//     - get users/{ownerUid}/students/{otherId} with the same token
+//       -> denied.
+//  4. Create the collection-group index: in the console, Firestore
+//     Database > Indexes > add a collection-group index for
+//     collection ID "guardianLinks", field "phone" ascending. (Or
+//     follow the create-index link from the first failed query error.)
+//  5. Do NOT paste this file into the cloud scanner app's
+//     firestore.rules without merging — this file already IS the
+//     merged result; keep the cloud app's firestore.rules file itself
+//     unchanged in the repo and deploy from here.
