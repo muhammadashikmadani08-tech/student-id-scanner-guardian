@@ -4,7 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
-import com.institution.idscanner.guardian.auth.PhoneAuthManager
+import com.institution.idscanner.guardian.auth.EmailAuthManager
 import com.institution.idscanner.guardian.data.AttendanceRecord
 import com.institution.idscanner.guardian.data.GuardianRepository
 import com.institution.idscanner.guardian.data.Holiday
@@ -26,11 +26,11 @@ import kotlinx.coroutines.tasks.await
 /**
  * Read-only ViewModel for an authorized guardian. Created only after
  * [GuardianRepository.resolveLinks] found at least one guardian link
- * for the verified phone number. There are no add/edit/delete/scan/
+ * for the signed-in email. There are no add/edit/delete/scan/
  * admin operations anywhere in this ViewModel — every flow below is a
  * Firestore read, plus the single FCM-token registration write.
  *
- * Multiple links (same number, children under different owner UIDs)
+ * Multiple links (same email, children under different owner UIDs)
  * are merged: students from every owner appear in one list, holidays
  * and notifications are merged across owners, and the institution
  * name shown is the first non-blank owner profile name; each
@@ -38,10 +38,10 @@ import kotlinx.coroutines.tasks.await
  */
 class GuardianViewModel(
     private val links: List<ResolvedLink>,
-    private val auth: PhoneAuthManager
+    private val auth: EmailAuthManager
 ) : ViewModel() {
 
-    val verifiedPhone: String? get() = auth.verifiedPhoneNumber
+    val verifiedEmail: String? get() = auth.signedInEmail
 
     private val repositories: Map<String, GuardianRepository> =
         links.map { it.ownerUid }.distinct()
