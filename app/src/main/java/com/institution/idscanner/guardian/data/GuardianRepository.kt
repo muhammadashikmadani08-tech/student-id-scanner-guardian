@@ -1,0 +1,189 @@
+package com.institution.idscanner.guardian.data
+
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Read-only Firestore access for ONE scanner-app owner (one madrasa
+ * account, keyed by the owner's Firebase UID).
+ *
+ * AUTHORIZATION — read this before changing anything here:
+ * The guardian's verified phone number comes from the Firebase Auth
+ * token (FirebaseUser.phoneNumber after Phone Auth), never from text
+ * the user typed. [resolveLinks] runs a collectionGroup query on
+ * "guardianLinks" where phone == that verified number. Each matching
+ * document yields its ownerUid (from the document path
+ * users/{ownerUid}/guardianLinks/{phone}) and its studentIds. This
+ * repository then reads ONLY that owner's students/attendance/
+ * holidays/notifications, and only the linked studentIds.
+ *
+ * HONEST LIMITS (also in README-GUARDIAN.md and firestore-guardian.rules):
+ *  - The collectionGroup query needs a collection-group index on
+ *    guardianLinks.phone (Firestore returns a create-index link on
+ *    first failure) AND rules that allow it (see
+ *    firestore-guardian.rules). Until both exist, resolution fails
+ *    and the app shows an error instead of any data.
+ *  - A guardian whose number is linked under several owner UIDs
+ *    (children in different madrasas/accounts) gets ALL matching
+ *    links; the UI merges them and the student selector spans owners.
+ *  - No matching link means "not registered": the caller signs the
+ *    user out and shows that message. Nothing is shown without a link.
+ *  - Students are read one document at a time (per-document listeners),
+ *    not with a collection list, so a guardian can only ever observe
+ *    the linked student documents. Attendance is queried with
+ *    whereEqualTo("studentId", ...) for the linked id only, sorted in
+ *    memory (no composite index needed — same in-memory pattern the
+ *    cloud app uses for search).
+ *  - The ONLY write this app ever makes is adding its FCM token to
+ *    the guardian link document via arrayUnion (see [registerFcmToken]).
+ *    It must never overwrite studentIds: SetOptions.merge() +
+ *    arrayUnion only touches fcmTokens.
+ */
+class GuardianRepository(private val ownerUid: String) {
+
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+
+    private fun userDoc() = db.collection("users").document(ownerUid)
+    private fun studentsRef() = userDoc().collection("students")
+    private fun attendanceRef() = userDoc().collection("attendance")
+    private fun holidaysRef() = userDoc().collection("holidays")
+    private fun notificationsRef() = userDoc().collection("notifications")
+    private fun profileRef() = userDoc().collection("settings").document("profile")
+
+    /**
+     * Live list of the linked students only. One snapshot listener per
+     * student document; results are merged and sorted by name.
+     */
+    fun linkedStudents(studentIds: List<String>): Flow<List<Student>> = callbackFlow {
+        if (studentIds.isEmpty()) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
+        val byId = mutableMapOf<String, Student>()
+        val regs = studentIds.distinct().map { id ->
+            studentsRef().document(id).addSnapshotListener { snap, _ ->
+                if (snap != null && snap.exists()) {
+                    val student = snap.toObject(Student::class.java)
+                    if (student != null) {
+                        if (student.studentId.isBlank()) student.studentId = snap.id
+                        byId[id] = student
+                    }
+                } else {
+                    byId.remove(id)
+                }
+                trySend(byId.values.sortedBy { it.name })
+            }
+        }
+        awaitClose { regs.forEach { it.remove() } }
+    }
+
+    /** All attendance records for one linked student, oldest first. */
+    fun attendanceFor(studentId: String): Flow<List<AttendanceRecord>> = callbackFlow {
+        // No orderBy: whereEqualTo on one field needs no composite index;
+        // sort in memory by date (records are few per student).
+        val reg = attendanceRef().whereEqualTo("studentId", studentId)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(AttendanceRecord::class.java)?.also { it.id = doc.id }
+                }.orEmpty().sortedBy { it.date }
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Holidays for this owner, in date order (single-field orderBy). */
+    val holidays: Flow<List<Holiday>> = callbackFlow {
+        val reg = holidaysRef().orderBy("date")
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(Holiday::class.java)?.also { it.id = doc.id }
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Notification history, newest first (single-field orderBy). */
+    val notifications: Flow<List<NotificationItem>> = callbackFlow {
+        val reg = notificationsRef().orderBy("sentAt", Query.Direction.DESCENDING)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(NotificationItem::class.java)?.also { it.id = doc.id }
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Institution name from the owner's profile document. */
+    val institutionName: Flow<String> = callbackFlow {
+        val reg = profileRef().addSnapshotListener { snap, _ ->
+            val name = snap?.getString("institutionName").orEmpty()
+            trySend(name)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    /**
+     * Stores this device's FCM token on the guardian link document.
+     * arrayUnion + merge: appends the token without touching
+     * studentIds, phone or any other field. Safe to call repeatedly
+     * (arrayUnion de-duplicates) and safe if the token is unchanged.
+     */
+    suspend fun registerFcmToken(linkId: String, token: String) {
+        if (token.isBlank()) return
+        userDoc().collection("guardianLinks").document(linkId)
+            .set(
+                mapOf("fcmTokens" to FieldValue.arrayUnion(token)),
+                SetOptions.merge()
+            ).await()
+    }
+
+    companion object {
+
+        sealed class ResolveResult {
+            data class Authorized(val links: List<ResolvedLink>) : ResolveResult()
+            object NotRegistered : ResolveResult()
+            data class Error(val message: String) : ResolveResult()
+        }
+
+        /**
+         * Finds every guardian link for the VERIFIED phone number.
+         * [verifiedPhone] must be FirebaseUser.phoneNumber (the value
+         * from the Auth token), not typed input. Uses a collectionGroup
+         * query so links under any owner UID are found. Requires the
+         * guardianLinks collection-group index and the guardian rules
+         * (see firestore-guardian.rules); on an index/rules failure
+         * Firestore throws and the caller shows [ResolveResult.Error]
+         * with a Bengali message instead of guessing.
+         */
+        suspend fun resolveLinks(verifiedPhone: String): ResolveResult {
+            return try {
+                val db = FirebaseFirestore.getInstance()
+                val snap = db.collectionGroup("guardianLinks")
+                    .whereEqualTo("phone", verifiedPhone)
+                    .get()
+                    .await()
+                val links = snap.documents.mapNotNull { doc ->
+                    // Owner UID comes from the path users/{uid}/guardianLinks/{phone}.
+                    val ownerUid = doc.reference.parent.parent?.id ?: return@mapNotNull null
+                    val link = doc.toObject(GuardianLink::class.java) ?: return@mapNotNull null
+                    ResolvedLink(ownerUid, doc.id, link)
+                }.filter { it.link.studentIds.isNotEmpty() }
+                if (links.isEmpty()) ResolveResult.NotRegistered
+                else ResolveResult.Authorized(links)
+            } catch (e: Exception) {
+                ResolveResult.Error(
+                    "রেজিস্টার তথ্য খুঁজতে সমস্যা হয়েছে। ইন্টারনেট দেখে আবার চেষ্টা করুন।"
+                )
+            }
+        }
+    }
+}
