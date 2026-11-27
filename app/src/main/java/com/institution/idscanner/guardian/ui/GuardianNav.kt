@@ -39,8 +39,8 @@ import com.institution.idscanner.guardian.ui.theme.Gold
 import com.institution.idscanner.guardian.ui.theme.GuardianGreen
 
 /**
- * Authorized guardian shell: green header (institution name + verified
- * phone + logout), a student selector when several students are
+ * Authorized guardian shell: green header (institution name + signed-in
+ * email + logout), a student selector when several students are
  * linked, and bottom navigation across the four read-only tabs.
  * There is deliberately no admin / scan / edit destination.
  */
@@ -81,9 +81,9 @@ fun GuardianNav(vm: GuardianViewModel) {
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
-                        vm.verifiedPhone?.let { phone ->
+                        vm.verifiedEmail?.let { email ->
                             Text(
-                                phone,
+                                email,
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 style = MaterialTheme.typography.bodySmall
                             )
