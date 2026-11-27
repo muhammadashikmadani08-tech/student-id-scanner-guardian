@@ -41,7 +41,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
-import com.institution.idscanner.guardian.auth.PhoneAuthManager
+import com.institution.idscanner.guardian.auth.EmailAuthManager
 import com.institution.idscanner.guardian.data.GuardianRepository
 import com.institution.idscanner.guardian.data.ResolvedLink
 import com.institution.idscanner.guardian.messaging.GuardianMessagingService
@@ -56,23 +56,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Gatekeeper: signed-out users see ONLY the login page. After OTP
- * verification the verified phone number (from the Auth token) is
- * resolved against guardianLinks; only a guardian with at least one
- * link reaches the read-only home screens. With no link the user is
- * signed out and shown the not-registered message. With a resolution
- * error (network / missing index / rules) the user is NOT signed out
- * — signing out would burn another OTP — and a retry screen is shown
- * instead, so the same session can be retried.
+ * Gatekeeper: signed-out users see ONLY the login page. After
+ * email/password sign-in the signed-in email (from the Auth token,
+ * lowercased and trimmed) is resolved against guardianLinks; only a
+ * guardian with at least one link reaches the read-only home
+ * screens. With no link the user is signed out and shown the
+ * not-registered message. With a resolution error (network /
+ * missing index / rules) the user is NOT signed out and a retry
+ * screen is shown instead, so the same session can be retried.
  */
 class MainActivity : ComponentActivity() {
 
-    private lateinit var auth: PhoneAuthManager
+    private lateinit var auth: EmailAuthManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        auth = PhoneAuthManager()
+        auth = EmailAuthManager()
         configureFirestore()
         GuardianMessagingService.createChannel(this)
         setContent {
@@ -108,21 +108,22 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         gate = Gate.Resolving
-                        val phone = current.phoneNumber
-                        if (phone.isNullOrBlank()) {
-                            // Phone Auth must always set a phone number;
-                            // if it is missing, this session cannot be
-                            // authorized — sign out and start over.
+                        val email = auth.signedInEmail
+                        if (email.isNullOrBlank()) {
+                            // Email/password sign-in must always set an
+                            // email; if it is missing, this session
+                            // cannot be authorized — sign out and start
+                            // over.
                             auth.signOut()
                             gate = Gate.Login
                         } else {
-                            when (val result = GuardianRepository.resolveLinks(phone)) {
+                            when (val result = GuardianRepository.resolveLinks(email)) {
                                 is GuardianRepository.ResolveResult.Authorized -> {
-                                    gate = Gate.Authorized(result.links, phone)
+                                    gate = Gate.Authorized(result.links, email)
                                 }
                                 GuardianRepository.ResolveResult.NotRegistered -> {
                                     auth.signOut()
-                                    gate = Gate.NotRegistered(phone)
+                                    gate = Gate.NotRegistered(email)
                                 }
                                 is GuardianRepository.ResolveResult.Error -> {
                                     gate = Gate.ResolveError(result.message)
@@ -165,7 +166,7 @@ class MainActivity : ComponentActivity() {
                             GuardianNav(vm)
                         }
                         is Gate.NotRegistered -> NotRegisteredScreen(
-                            phone = currentGate.phone,
+                            email = currentGate.email,
                             onTryAnother = { gate = Gate.Login }
                         )
                         is Gate.ResolveError -> ResolveErrorScreen(
@@ -198,8 +199,8 @@ class MainActivity : ComponentActivity() {
     private sealed class Gate {
         object Login : Gate()
         object Resolving : Gate()
-        data class Authorized(val links: List<ResolvedLink>, val phone: String) : Gate()
-        data class NotRegistered(val phone: String) : Gate()
+        data class Authorized(val links: List<ResolvedLink>, val email: String) : Gate()
+        data class NotRegistered(val email: String) : Gate()
         data class ResolveError(val message: String) : Gate()
     }
 }
