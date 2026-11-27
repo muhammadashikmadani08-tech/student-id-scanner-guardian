@@ -16,7 +16,7 @@ import java.util.Date
  *   users/{uid}/holidays/{autoId}
  *   users/{uid}/notifications/{autoId}
  *   users/{uid}/settings/profile
- *   users/{uid}/guardianLinks/{E164phone}
+ *   users/{uid}/guardianLinks/{linkId}
  *
  * The guardianLinks / holidays / notifications collections do NOT exist
  * in the cloud scanner app yet (checked November 2026: the cloud app
@@ -96,15 +96,21 @@ data class NotificationItem(
 
 /**
  * One guardian link document, written by the scanner app at
- * users/{ownerUid}/guardianLinks/{E164phone}:
- *   phone:      the guardian's number in E.164, e.g. "+8801712345678"
- *               (the document id is the same value)
+ * users/{ownerUid}/guardianLinks/{linkId}:
+ *   email:      the guardian's email, lowercased and trimmed, as
+ *               given by the madrasa (the key this app resolves
+ *               by). The document id should be the same lowercased
+ *               email so the Firestore rules can find the link for
+ *               downstream reads — see firestore-guardian.rules.
+ *   phone:      kept for display/compatibility with older links;
+ *               NEVER used for authentication or authorization.
  *   studentIds: the linked students' IDs
  *   fcmTokens:  FCM device tokens, maintained by THIS app with
  *               FieldValue.arrayUnion — never overwrite studentIds
  *               when adding a token.
  */
 data class GuardianLink(
+    var email: String = "",
     var phone: String = "",
     var studentIds: List<String> = emptyList(),
     var fcmTokens: List<String> = emptyList()
@@ -117,7 +123,7 @@ data class GuardianLink(
  */
 data class ResolvedLink(
     val ownerUid: String,
-    /** Document id of the guardianLinks document (= the E.164 phone). */
+    /** Document id of the guardianLinks document. */
     val linkId: String,
     val link: GuardianLink
 )
