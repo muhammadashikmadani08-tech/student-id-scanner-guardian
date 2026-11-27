@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet is required for Phone Auth, Firestore reads and FCM.
+    <!-- Internet is required for Email/Password Auth, Firestore reads and FCM.
          No CAMERA permission: this app never scans. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
