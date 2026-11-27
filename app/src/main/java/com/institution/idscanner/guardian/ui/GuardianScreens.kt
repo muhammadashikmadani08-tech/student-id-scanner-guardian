@@ -200,7 +200,7 @@ fun NotificationsScreen(vm: GuardianViewModel) {
                         Spacer(Modifier.height(4.dp))
                         Text(item.body, style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(4.dp))
-                        val sentAt = item.sentAt?.toDate()
+                        val sentAt = item.sentAt
                         if (sentAt != null) {
                             Text(
                                 "${dateFmt.format(sentAt)} • ${timeFmt.format(sentAt)}" +
