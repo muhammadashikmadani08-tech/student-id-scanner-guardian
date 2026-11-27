@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Gold shield with a white check mark, on the green adaptive-icon
+         background. The launcher background colour comes from
+         mipmap-anydpi-v26/ic_launcher.xml (@color/guardian_green). -->
+    <path
+        android:fillColor="#F5B301"
+        android:pathData="M54,18 L82,30 V54 C82,72 70,86 54,92 C38,86 26,72 26,54 V30 Z" />
+    <path
+        android:fillColor="#0B3D2E"
+        android:pathData="M54,25 L75,34 V54 C75,67 66,78 54,83 C42,78 33,67 33,54 V34 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M46,62 L38,54 L43,49 L46,52 L65,33 L70,38 Z" />
+</vector>
