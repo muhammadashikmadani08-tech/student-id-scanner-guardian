@@ -85,9 +85,11 @@ dependencies {
     // letter avatar instead of trying to load a photoUrl that cannot
     // resolve on this phone.
 
-    // Firebase (BOM 33.7.0, same as the cloud app). Auth = Phone Auth
-    // only; Firestore = read-only guardian reads; Messaging = FCM token
-    // + incoming attendance notifications.
+    // Firebase (BOM 33.7.0, same as the cloud app). Auth = Email/Password
+    // only (no phone/OTP); Firestore = read-only guardian reads;
+    // Messaging = FCM token + incoming attendance notifications.
+    // firebase-auth-ktx is kept as-is: phone auth is part of the same
+    // artifact, so there is no separate phone dependency to remove.
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
