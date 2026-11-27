@@ -1,0 +1,16 @@
+.gradle/
+/local.properties
+/.idea/
+*.iml
+/build/
+/app/build/
+.DS_Store
+# The real Firebase config for THIS package. The copied file in
+# app/google-services.json is a local placeholder until a fresh one is
+# downloaded after adding com.institution.idscanner.guardian in the
+# Firebase console (see README-GUARDIAN.md). Never commit the real
+# file to a public repository.
+app/google-services.json
+# Cloud Functions dependencies (installed with `npm install`).
+functions/node_modules/
+functions/*.log
