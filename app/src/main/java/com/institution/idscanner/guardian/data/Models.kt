@@ -1,7 +1,8 @@
 package com.institution.idscanner.guardian.data
 
 import com.google.firebase.firestore.Exclude
-import com.google.firebase.firestore.Timestamp
+import com.google.firebase.firestore.ServerTimestamp
+import java.util.Date
 
 /**
  * Plain Firestore models. Every field has a default value so Firestore's
@@ -89,7 +90,8 @@ data class NotificationItem(
     var studentId: String = "",
     var title: String = "",
     var body: String = "",
-    var sentAt: Timestamp? = null
+    @ServerTimestamp
+    var sentAt: Date? = null
 )
 
 /**
