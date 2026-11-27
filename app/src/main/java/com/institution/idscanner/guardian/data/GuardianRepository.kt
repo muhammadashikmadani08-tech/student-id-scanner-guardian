@@ -47,6 +47,18 @@ import kotlinx.coroutines.tasks.await
  */
 class GuardianRepository(private val ownerUid: String) {
 
+    /**
+     * Result of resolving a verified phone number against guardianLinks.
+     * Declared directly on the class (not inside the companion object)
+     * so `GuardianRepository.ResolveResult` resolves for callers and
+     * `when` over it is exhaustive.
+     */
+    sealed class ResolveResult {
+        data class Authorized(val links: List<ResolvedLink>) : ResolveResult()
+        object NotRegistered : ResolveResult()
+        data class Error(val message: String) : ResolveResult()
+    }
+
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 
     private fun userDoc() = db.collection("users").document(ownerUid)
@@ -147,12 +159,6 @@ class GuardianRepository(private val ownerUid: String) {
     }
 
     companion object {
-
-        sealed class ResolveResult {
-            data class Authorized(val links: List<ResolvedLink>) : ResolveResult()
-            object NotRegistered : ResolveResult()
-            data class Error(val message: String) : ResolveResult()
-        }
 
         /**
          * Finds every guardian link for the VERIFIED phone number.
