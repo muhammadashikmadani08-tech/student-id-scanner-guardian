@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ import com.institution.idscanner.guardian.ui.theme.Gold
 import com.institution.idscanner.guardian.ui.theme.GuardianGreen
 import com.institution.idscanner.guardian.ui.theme.GuardianTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Gatekeeper: signed-out users see ONLY the login page. After OTP
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 val user by auth.currentUser.collectAsState()
                 var gate by remember { mutableStateOf<Gate>(Gate.Login) }
                 var retryCounter by remember { mutableStateOf(0) }
+                val scope = rememberCoroutineScope()
 
                 // Notification permission (Android 13+): requested once
                 // the guardian is authorized. Without it, FCM messages
@@ -123,6 +126,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 is GuardianRepository.ResolveResult.Error -> {
                                     gate = Gate.ResolveError(result.message)
+                                }
+                                else -> {
+                                    gate = Gate.ResolveError("রেজিস্টার তথ্য খুঁজতে সমস্যা হয়েছে। ইন্টারনেট দেখে আবার চেষ্টা করুন।")
                                 }
                             }
                         }
@@ -165,7 +171,7 @@ class MainActivity : ComponentActivity() {
                         is Gate.ResolveError -> ResolveErrorScreen(
                             message = currentGate.message,
                             onRetry = { retryCounter += 1 },
-                            onLogout = { auth.signOut() }
+                            onLogout = { scope.launch { auth.signOut() } }
                         )
                     }
                 }
