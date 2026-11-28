@@ -42,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.institution.idscanner.guardian.auth.EmailAuthManager
+import com.institution.idscanner.guardian.auth.GoogleAuthManager
 import com.institution.idscanner.guardian.data.GuardianRepository
 import com.institution.idscanner.guardian.data.ResolvedLink
 import com.institution.idscanner.guardian.messaging.GuardianMessagingService
@@ -56,8 +57,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Gatekeeper: signed-out users see ONLY the login page. After
- * email/password sign-in the signed-in email (from the Auth token,
+ * Gatekeeper: signed-out users see ONLY the login page. After sign-in
+ * (Google or email/password) the signed-in email (from the Auth token,
  * lowercased and trimmed) is resolved against guardianLinks; only a
  * guardian with at least one link reaches the read-only home
  * screens. With no link the user is signed out and shown the
@@ -68,11 +69,15 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private lateinit var auth: EmailAuthManager
+    private lateinit var googleAuth: GoogleAuthManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        auth = EmailAuthManager()
+        googleAuth = GoogleAuthManager(this)
+        // EmailAuthManager signs out of Google too, so one sign-out
+        // ends both sessions.
+        auth = EmailAuthManager(googleSignOut = { googleAuth.signOut() })
         configureFirestore()
         GuardianMessagingService.createChannel(this)
         setContent {
@@ -110,7 +115,7 @@ class MainActivity : ComponentActivity() {
                         gate = Gate.Resolving
                         val email = auth.signedInEmail
                         if (email.isNullOrBlank()) {
-                            // Email/password sign-in must always set an
+                            // Sign-in must always set an
                             // email; if it is missing, this session
                             // cannot be authorized — sign out and start
                             // over.
@@ -140,7 +145,7 @@ class MainActivity : ComponentActivity() {
                     GuardianSplash()
                 } else {
                     when (val currentGate = gate) {
-                        Gate.Login -> LoginScreen(auth)
+                        Gate.Login -> LoginScreen(auth, googleAuth)
                         Gate.Resolving -> ResolvingScreen()
                         is Gate.Authorized -> {
                             // Ask for notification permission once authorized.
