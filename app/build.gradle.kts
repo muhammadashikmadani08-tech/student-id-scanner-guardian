@@ -78,15 +78,17 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
 
-    // No CameraX, no ML Kit, no Storage, no Google sign-in, no Coil:
+    // No CameraX, no ML Kit, no Storage, no Coil:
     // this app never scans, never uploads photos and never edits data.
     // Student photos stay on the scanner phone only (see Models.kt), so
     // Coil is deliberately not included — the UI shows an initial
     // letter avatar instead of trying to load a photoUrl that cannot
-    // resolve on this phone.
+    // resolve on this phone. Google sign-in IS included (play-services-auth
+    // below): it is the easiest guardian login, same pattern as the
+    // cloud app.
 
-    // Firebase (BOM 33.7.0, same as the cloud app). Auth = Email/Password
-    // only (no phone/OTP); Firestore = read-only guardian reads;
+    // Firebase (BOM 33.7.0, same as the cloud app). Auth = Google +
+    // Email/Password (no phone/OTP); Firestore = read-only guardian reads;
     // Messaging = FCM token + incoming attendance notifications.
     // firebase-auth-ktx is kept as-is: phone auth is part of the same
     // artifact, so there is no separate phone dependency to remove.
@@ -94,6 +96,9 @@ dependencies {
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.firebase:firebase-messaging-ktx")
+
+    // Google sign-in (classic GoogleSignInClient API, same as the cloud app)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     // Task.await() extensions for Firebase Task APIs
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
