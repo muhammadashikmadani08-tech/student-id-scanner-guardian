@@ -48,6 +48,10 @@ import com.institution.idscanner.guardian.ui.theme.GuardianGreen
  * madrasa gave them and taps "লগইন করুন". There is no phone/OTP
  * step anywhere in this screen.
  *
+ * A forgotten password can be reset from here: "পাসওয়ার্ড ভুলে
+ * গেছি?" sends a password-reset email to the email typed above, so
+ * the guardian can choose a new password without the madrasa office.
+ *
  * The green header is the approved mockup's first page: institution
  * logo placeholder area + "গার্ডিয়ান অ্যাপ". The real institution
  * name is not known before login (it lives under the scanner owner's
@@ -63,7 +67,9 @@ fun LoginScreen(auth: EmailAuthManager) {
     var passwordVisible by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf("") }
 
-    val busy = state is EmailAuthState.SigningIn
+    val busy = state is EmailAuthState.SigningIn ||
+        state is EmailAuthState.Resetting
+    val isResetSent = state is EmailAuthState.ResetEmailSent
     val errorText = when (val s = state) {
         is EmailAuthState.Error -> s.message
         else -> localError
@@ -193,8 +199,29 @@ fun LoginScreen(auth: EmailAuthManager) {
                     colors = ButtonDefaults.buttonColors(containerColor = GuardianGreen)
                 ) { Text("লগইন করুন") }
             }
+            Spacer(Modifier.height(4.dp))
+            TextButton(
+                onClick = {
+                    val email = EmailAuthManager.normalizeEmail(emailInput)
+                    if (!EmailAuthManager.isValidEmail(email)) {
+                        auth.clearError()
+                        localError = "আগে সঠিক ইমেইল লিখুন"
+                    } else {
+                        localError = ""
+                        auth.resetPassword(email)
+                    }
+                },
+                enabled = !busy
+            ) { Text("পাসওয়ার্ড ভুলে গেছি?") }
 
-            if (errorText.isNotBlank()) {
+            if (isResetSent) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "পাসওয়ার্ড বদলানোর লিংক ইমেইলে পাঠানো হয়েছে। ইনবক্স (ও স্প্যাম) দেখুন।",
+                    color = GuardianGreen,
+                    textAlign = TextAlign.Center
+                )
+            } else if (errorText.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     errorText,
