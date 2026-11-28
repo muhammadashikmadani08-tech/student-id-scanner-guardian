@@ -88,9 +88,10 @@ service cloud.firestore {
     }
 
     // ---- Guardian helpers: phone (legacy, kept) ----
+    // .get() with a default is required: Google-signed-in tokens carry no
+    // phone_number claim, and dot access on a missing claim errors.
     function verifiedPhone() {
-      return request.auth != null && request.auth.token.phone_number != null
-        ? request.auth.token.phone_number : null;
+      return request.auth != null ? request.auth.token.get('phone_number', null) : null;
     }
 
     function guardianLinkDoc(userId) {
@@ -115,9 +116,11 @@ service cloud.firestore {
     // Token email, lowercased/trimmed to match the stored `email`
     // field (the client lowercases/trims before querying, and the
     // scanner app stores the lowercased email).
+    // .get() with a default is required: dot access on a missing claim
+    // errors; the token may carry no email claim.
     function tokenEmail() {
-      return request.auth != null && request.auth.token.email != null
-        ? request.auth.token.email.lower() : null;
+      return request.auth != null && request.auth.token.get('email', null) != null
+        ? request.auth.token.get('email', null).lower() : null;
     }
 
     // The email-keyed link doc: document id == lowercased token email.
