@@ -20,14 +20,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /**
- * Firebase Email/Password Auth — the guardian app's ONLY sign-in method.
- * There is no phone/OTP sign-in and no Google sign-in here.
+ * Firebase Email/Password Auth. One of the guardian app's TWO
+ * sign-in methods (the other is Google sign-in in
+ * [GoogleAuthManager], which shares this same FirebaseAuth instance
+ * and the same guardian-link resolution in MainActivity).
+ * There is no phone/OTP sign-in here.
  *
  * Flow: [signIn] with the email + password the madrasa gave the
  * guardian. If no Firebase Auth account exists for that email
  * ([FirebaseAuthInvalidUserException] / ERROR_USER_NOT_FOUND), the
  * account is created with [createUserWithEmailAndPassword] using the
- * SAME credentials, so the first login creates the account. The
+ * SAME credentials, so the first login creates the account. With
+ * email-enumeration protection ON, Firebase instead throws a generic
+ * invalid-credential error for a missing account; that case is
+ * handled the same way (see [handleSignInFailure]). The
  * email used for AUTHORIZATION is read afterwards from the signed-in
  * FirebaseUser ([signedInEmail], i.e. the email in the Auth token,
  * lowercased and trimmed) — never text the user typed.
@@ -39,8 +45,15 @@ import kotlinx.coroutines.tasks.await
  *
  * All user-facing errors are in Bengali. A wrong password has its own
  * message ("পাসওয়ার্ড ভুল হয়েছে").
+ *
+ * @param googleSignOut signs out of the Google account too, so
+ * [signOut] ends BOTH the Firebase session and the Google session.
+ * MainActivity passes `GoogleAuthManager.signOut` here; null when
+ * Google sign-in is not wired up.
  */
-class EmailAuthManager {
+class EmailAuthManager(
+    private val googleSignOut: (suspend () -> Unit)? = null
+) {
 
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 
@@ -161,14 +174,21 @@ class EmailAuthManager {
                 createAccount(email, password)
             // Email-enumeration protection (newer projects) returns a
             // generic invalid-credential error for BOTH a missing
-            // account and a wrong password. Try creating the account:
-            // success means the account did not exist; a collision
-            // means it did exist, so the password was wrong.
-            errorCode == "ERROR_INVALID_CREDENTIALS" ||
-                errorCode == "INVALID_LOGIN_CREDENTIALS" ->
+            // account and a wrong password: a
+            // FirebaseAuthInvalidCredentialsException whose errorCode
+            // is ERROR_INVALID_CREDENTIAL (singular). The plural
+            // spelling ERROR_INVALID_CREDENTIALS never arrives, so a
+            // check for only the plural meant createAccount was never
+            // reached and every first login wrongly reported "wrong
+            // password" while no account was ever created. Try
+            // creating the account: success means the account did not
+            // exist; a collision means it did exist, so the password
+            // was wrong.
+            errorCode == "ERROR_INVALID_CREDENTIAL" ||
+                errorCode == "ERROR_INVALID_CREDENTIALS" ||
+                errorCode == "INVALID_LOGIN_CREDENTIALS" ||
+                e is FirebaseAuthInvalidCredentialsException ->
                 createAccount(email, password, onCollisionIsWrongPassword = true)
-            e is FirebaseAuthInvalidCredentialsException ->
-                _state.value = EmailAuthState.Error("পাসওয়ার্ড ভুল হয়েছে")
             e is FirebaseTooManyRequestsException ->
                 _state.value = EmailAuthState.Error(
                     "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"
@@ -239,6 +259,14 @@ class EmailAuthManager {
     }
 
     suspend fun signOut() {
+        try {
+            // End the Google session too when Google sign-in is wired
+            // up, so the next login always shows the account chooser.
+            // Best-effort: the Firebase sign-out below is what ends
+            // the session.
+            googleSignOut?.invoke()
+        } catch (_: Exception) {
+        }
         auth.signOut()
         _currentUser.value = null
         _state.value = EmailAuthState.Idle
