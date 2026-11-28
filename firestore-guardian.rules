@@ -47,7 +47,9 @@ rules_version = '2';
 // KNOWN LIMITS — READ BEFORE DEPLOYING (also in README-GUARDIAN.md):
 //  1. collectionGroup query: the guardian app finds its links with a
 //     collectionGroup("guardianLinks") query. That query is allowed
-//     by the guardianLinks match below AND needs a collection-group
+//     by the recursive-wildcard guardianLinks match below (the scoped
+//     /users/{userId}/guardianLinks match alone does NOT cover
+//     collection group queries) AND needs a collection-group
 //     index on guardianLinks.email (create it in the console —
 //     Firestore shows a create-index link on the first failed query).
 //     Until the index exists, login fails at the resolution step
@@ -154,6 +156,20 @@ service cloud.firestore {
     // Guardians may UPDATE only the fcmTokens field of their own link
     // (arrayUnion from the app); create/delete stay owner-only.
     match /users/{userId}/guardianLinks/{linkId} {
+      allow get, list: if (verifiedPhone() != null && verifiedPhone() == linkId) ||
+        isOwnEmailLink();
+      allow update: if ((verifiedPhone() != null && verifiedPhone() == linkId) ||
+          isOwnEmailLink()) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmTokens']);
+    }
+
+// ---- Guardian links, collection group ----
+// The scoped match above does not cover collectionGroup queries:
+// Firestore evaluates a collectionGroup("guardianLinks") query
+// against a recursive-wildcard match. Same conditions as the
+// scoped match — a guardian may read ONLY their own link
+// document(s), and update ONLY the fcmTokens field.
+    match /{path=**}/guardianLinks/{linkId} {
       allow get, list: if (verifiedPhone() != null && verifiedPhone() == linkId) ||
         isOwnEmailLink();
       allow update: if ((verifiedPhone() != null && verifiedPhone() == linkId) ||
