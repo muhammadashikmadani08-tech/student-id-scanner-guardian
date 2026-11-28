@@ -32,6 +32,11 @@ import kotlinx.coroutines.tasks.await
  * FirebaseUser ([signedInEmail], i.e. the email in the Auth token,
  * lowercased and trimmed) — never text the user typed.
  *
+ * [resetPassword] sends a Firebase password-reset email to the
+ * guardian's email, so a forgotten password can be set again without
+ * the madrasa office. It never signs anyone in or out and never
+ * creates an account.
+ *
  * All user-facing errors are in Bengali. A wrong password has its own
  * message ("পাসওয়ার্ড ভুল হয়েছে").
  */
@@ -85,6 +90,52 @@ class EmailAuthManager {
                 )
             } catch (e: Exception) {
                 handleSignInFailure(e, normalizedEmail, password)
+            }
+        }
+    }
+
+    /**
+     * Sends a password-reset email to [email] via
+     * [FirebaseAuth.sendPasswordResetEmail]. The guardian follows the
+     * link in the email to choose a new password, then signs in with
+     * it. Success surfaces as [EmailAuthState.ResetEmailSent];
+     * failures surface as [EmailAuthState.Error] with a Bengali
+     * message. Nothing is signed in or out, and no account is
+     * created. With email-enumeration protection on, Firebase may
+     * report success even for an email with no account; that is
+     * Firebase's own behaviour and is left as-is.
+     */
+    fun resetPassword(email: String) {
+        val normalizedEmail = normalizeEmail(email)
+        if (normalizedEmail.isBlank() || !isValidEmail(normalizedEmail)) {
+            _state.value = EmailAuthState.Error("সঠিক ইমেইল লিখুন")
+            return
+        }
+        _state.value = EmailAuthState.Resetting
+        scope.launch {
+            try {
+                auth.sendPasswordResetEmail(normalizedEmail).await()
+                _state.value = EmailAuthState.ResetEmailSent
+            } catch (e: Exception) {
+                val errorCode = (e as? FirebaseAuthException)?.errorCode
+                _state.value = EmailAuthState.Error(
+                    when {
+                        e is FirebaseAuthInvalidUserException ||
+                            errorCode == "ERROR_USER_NOT_FOUND" ->
+                            "এই ইমেইলে কোনো অ্যাকাউন্ট নেই"
+                        errorCode == "ERROR_USER_DISABLED" ->
+                            "এই অ্যাকাউন্টটি বন্ধ আছে। মাদ্রাসা অফিসে যোগাযোগ করুন।"
+                        errorCode == "ERROR_INVALID_EMAIL" ||
+                            e is FirebaseAuthInvalidCredentialsException ->
+                            "সঠিক ইমেইল লিখুন"
+                        e is FirebaseTooManyRequestsException ->
+                            "অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পরে চেষ্টা করুন"
+                        e is FirebaseNetworkException ->
+                            "ইন্টারনেট সংযোগ দেখুন"
+                        else ->
+                            "পাসওয়ার্ড বদলানোর লিংক পাঠানো যায়নি। আবার চেষ্টা করুন।"
+                    }
+                )
             }
         }
     }
@@ -175,9 +226,14 @@ class EmailAuthManager {
         }
     }
 
-    /** Clears a shown error so the user can try again (back to idle). */
+    /**
+     * Clears a shown error (or a shown reset-email confirmation) so
+     * the user can try again (back to idle).
+     */
     fun clearError() {
-        if (_state.value is EmailAuthState.Error) {
+        if (_state.value is EmailAuthState.Error ||
+            _state.value is EmailAuthState.ResetEmailSent
+        ) {
             _state.value = EmailAuthState.Idle
         }
     }
@@ -206,4 +262,10 @@ sealed class EmailAuthState {
     object SigningIn : EmailAuthState()
     data class SignedIn(val email: String) : EmailAuthState()
     data class Error(val message: String) : EmailAuthState()
+
+    /** A password-reset email is being sent. */
+    object Resetting : EmailAuthState()
+
+    /** A password-reset email was sent successfully. */
+    object ResetEmailSent : EmailAuthState()
 }
