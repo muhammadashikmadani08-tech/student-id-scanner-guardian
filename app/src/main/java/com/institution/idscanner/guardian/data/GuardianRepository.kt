@@ -35,6 +35,12 @@ import kotlinx.coroutines.tasks.await
  *    links; the UI merges them and the student selector spans owners.
  *  - No matching link means "not registered": the caller signs the
  *    user out and shows that message. Nothing is shown without a link.
+ *  - Exam routines, notices, homework and class routines are read
+ *    with collection listeners (no orderBy, sorted in memory, so no
+ *    composite index is needed); the UI filters homework / class
+ *    routines to the linked student's class. Until the scanner app
+ *    writes these collections they stay empty — the reads still work
+ *    (Firestore is schemaless) and show an empty state.
  *  - Students are read one document at a time (per-document listeners),
  *    not with a collection list, so a guardian can only ever observe
  *    the linked student documents. Attendance is queried with
@@ -67,6 +73,10 @@ class GuardianRepository(private val ownerUid: String) {
     private fun attendanceRef() = userDoc().collection("attendance")
     private fun holidaysRef() = userDoc().collection("holidays")
     private fun notificationsRef() = userDoc().collection("notifications")
+    private fun examRoutinesRef() = userDoc().collection("examRoutines")
+    private fun noticesRef() = userDoc().collection("notices")
+    private fun homeworkRef() = userDoc().collection("homework")
+    private fun classRoutinesRef() = userDoc().collection("classRoutines")
     private fun profileRef() = userDoc().collection("settings").document("profile")
 
     /**
@@ -129,6 +139,54 @@ class GuardianRepository(private val ownerUid: String) {
             .addSnapshotListener { snap, _ ->
                 val list = snap?.documents?.mapNotNull { doc ->
                     doc.toObject(NotificationItem::class.java)?.also { it.id = doc.id }
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Exam routines for this owner, sorted by date (in memory, no index needed). */
+    val examRoutines: Flow<List<ExamRoutine>> = callbackFlow {
+        val reg = examRoutinesRef()
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(ExamRoutine::class.java)?.also { it.id = doc.id }
+                }.orEmpty().sortedWith(compareBy({ it.date }, { it.time }))
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Notices for this owner, newest first (in memory, by createdAt). */
+    val notices: Flow<List<MadrasaNotice>> = callbackFlow {
+        val reg = noticesRef()
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(MadrasaNotice::class.java)?.also { it.id = doc.id }
+                }.orEmpty().sortedByDescending { it.createdAt?.time ?: 0L }
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Homework for this owner, newest first (in memory, by date). */
+    val homework: Flow<List<HomeworkItem>> = callbackFlow {
+        val reg = homeworkRef()
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(HomeworkItem::class.java)?.also { it.id = doc.id }
+                }.orEmpty().sortedByDescending { it.date }
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Class routines for this owner (grouping/sorting happens in the UI). */
+    val classRoutines: Flow<List<ClassRoutine>> = callbackFlow {
+        val reg = classRoutinesRef()
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(ClassRoutine::class.java)?.also { it.id = doc.id }
                 }.orEmpty()
                 trySend(list)
             }

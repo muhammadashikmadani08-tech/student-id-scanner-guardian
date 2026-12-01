@@ -8,13 +8,18 @@ import java.util.Date
  * Plain Firestore models. Every field has a default value so Firestore's
  * `toObject()` can always construct them. Field names in Firestore match
  * the property names below. This app is READ-ONLY: it never writes
- * students, attendance or holidays.
+ * students, attendance, holidays, exam routines, notices, homework
+ * or class routines.
  *
  * Layout in Firestore (per scanner-app owner, keyed by Firebase UID):
  *   users/{uid}/students/{studentId}
  *   users/{uid}/attendance/{studentId_yyyy-MM-dd}
  *   users/{uid}/holidays/{autoId}
  *   users/{uid}/notifications/{autoId}
+ *   users/{uid}/examRoutines/{autoId}
+ *   users/{uid}/notices/{autoId}
+ *   users/{uid}/homework/{autoId}
+ *   users/{uid}/classRoutines/{autoId}
  *   users/{uid}/settings/profile
  *   users/{uid}/guardianLinks/{linkId}
  *
@@ -132,4 +137,80 @@ data class ResolvedLink(
 data class LinkedStudent(
     val ownerUid: String,
     val student: Student
+)
+
+/**
+ * One exam-routine entry, written by the scanner app at
+ * users/{uid}/examRoutines. Contract (scanner app owns the data):
+ *   year:     school year, e.g. "2026-2027" (string, as stored)
+ *   examName: exam name, e.g. "বার্ষিক পরীক্ষা"
+ *   subject:  subject name
+ *   date:     "yyyy-MM-dd" in Asia/Dhaka
+ *   time:     exam time, as stored (e.g. "সকাল ১০টা")
+ * Read-only for guardians; the UI groups by year / examName.
+ */
+data class ExamRoutine(
+    @get:Exclude
+    var id: String = "",
+    var year: String = "",
+    var examName: String = "",
+    var subject: String = "",
+    var date: String = "",
+    var time: String = ""
+)
+
+/**
+ * A madrasa notice, written by the scanner app at
+ * users/{uid}/notices. Contract:
+ *   title:     notice title
+ *   body:      notice text
+ *   createdAt: Firestore server timestamp (may be absent on old docs)
+ * Read-only for guardians; listed newest first.
+ */
+data class MadrasaNotice(
+    @get:Exclude
+    var id: String = "",
+    var title: String = "",
+    var body: String = "",
+    @ServerTimestamp
+    var createdAt: Date? = null
+)
+
+/**
+ * One homework entry, written by the scanner app at
+ * users/{uid}/homework. Contract:
+ *   className: class the homework is for (must match the linked
+ *              student's className exactly, after trimming)
+ *   subject:   subject name
+ *   details:   homework text
+ *   date:      "yyyy-MM-dd" in Asia/Dhaka
+ * Read-only for guardians; shown only for the linked student's class.
+ */
+data class HomeworkItem(
+    @get:Exclude
+    var id: String = "",
+    var className: String = "",
+    var subject: String = "",
+    var details: String = "",
+    var date: String = ""
+)
+
+/**
+ * One class-routine entry, written by the scanner app at
+ * users/{uid}/classRoutines. Contract:
+ *   className: class the entry is for (must match the linked
+ *              student's className exactly, after trimming)
+ *   dayOfWeek: full Bengali day name, e.g. "শনিবার".."শুক্রবার"
+ *   subject:   subject name
+ *   time:      class time, as stored
+ * Read-only for guardians; grouped by day in Saturday-to-Friday
+ * order (see AttendanceStatus.DAY_NAMES).
+ */
+data class ClassRoutine(
+    @get:Exclude
+    var id: String = "",
+    var className: String = "",
+    var dayOfWeek: String = "",
+    var subject: String = "",
+    var time: String = ""
 )

@@ -207,6 +207,28 @@ service cloud.firestore {
       allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
     }
 
+    // ---- Exam routines / notices / homework / class routines ----
+    // Read-only for guardians of this owner, same pattern and same
+    // list-grant trade-off as holidays above (see limit #2): the
+    // guardian client reads only the linked owner's collections and
+    // filters homework / class routines to the linked student's
+    // class in the app. No guardian write is granted here.
+    match /users/{userId}/examRoutines/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    match /users/{userId}/notices/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    match /users/{userId}/homework/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    match /users/{userId}/classRoutines/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
     // ---- Owner profile: institution name (read-only for guardians) ----
     match /users/{userId}/settings/profile {
       allow get: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);

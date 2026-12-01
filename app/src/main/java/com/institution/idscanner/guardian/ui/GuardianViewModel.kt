@@ -6,8 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
 import com.institution.idscanner.guardian.auth.EmailAuthManager
 import com.institution.idscanner.guardian.data.AttendanceRecord
+import com.institution.idscanner.guardian.data.AttendanceStatus
+import com.institution.idscanner.guardian.data.ClassRoutine
+import com.institution.idscanner.guardian.data.ExamRoutine
 import com.institution.idscanner.guardian.data.GuardianRepository
 import com.institution.idscanner.guardian.data.Holiday
+import com.institution.idscanner.guardian.data.HomeworkItem
+import com.institution.idscanner.guardian.data.MadrasaNotice
 import com.institution.idscanner.guardian.data.LinkedStudent
 import com.institution.idscanner.guardian.data.NotificationItem
 import com.institution.idscanner.guardian.data.ResolvedLink
@@ -117,6 +122,59 @@ class GuardianViewModel(
     val holidays: StateFlow<List<Holiday>> =
         combine(repositories.values.map { it.holidays }) { arrays ->
             arrays.flatMap { it }.sortedBy { it.date }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Exam routines merged across owners, sorted by date. */
+    val examRoutines: StateFlow<List<ExamRoutine>> =
+        combine(repositories.values.map { it.examRoutines }) { arrays ->
+            arrays.flatMap { it }.sortedWith(compareBy({ it.date }, { it.time }))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Notices merged across owners, newest first. */
+    val notices: StateFlow<List<MadrasaNotice>> =
+        combine(repositories.values.map { it.notices }) { arrays ->
+            arrays.flatMap { it }.sortedByDescending { it.createdAt?.time ?: 0L }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val allHomework: StateFlow<List<HomeworkItem>> =
+        combine(repositories.values.map { it.homework }) { arrays ->
+            arrays.flatMap { it }.sortedByDescending { it.date }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val allClassRoutines: StateFlow<List<ClassRoutine>> =
+        combine(repositories.values.map { it.classRoutines }) { arrays ->
+            arrays.flatMap { it }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Homework for the SELECTED student's class only (exact className
+     * match after trimming). Empty when no student is selected or the
+     * student's class is blank.
+     */
+    val homeworkForSelected: StateFlow<List<HomeworkItem>> =
+        combine(selectedStudent, allHomework) { linked, items ->
+            val className = linked?.student?.className?.trim().orEmpty()
+            if (className.isBlank()) emptyList()
+            else items.filter { it.className.trim() == className }
+                .sortedByDescending { it.date }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Class routines for the SELECTED student's class only, sorted by
+     * day (Saturday-to-Friday, AttendanceStatus.DAY_NAMES order) and
+     * then by time string within the day.
+     */
+    val classRoutinesForSelected: StateFlow<List<ClassRoutine>> =
+        combine(selectedStudent, allClassRoutines) { linked, items ->
+            val className = linked?.student?.className?.trim().orEmpty()
+            if (className.isBlank()) emptyList()
+            else items.filter { it.className.trim() == className }
+                .sortedWith(
+                    compareBy(
+                        { AttendanceStatus.DAY_NAMES.indexOf(it.dayOfWeek).let { i -> if (i < 0) 99 else i } },
+                        { it.time }
+                    )
+                )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Notification history merged across owners, newest first. */
