@@ -9,6 +9,7 @@ import com.institution.idscanner.guardian.data.AttendanceRecord
 import com.institution.idscanner.guardian.data.AttendanceStatus
 import com.institution.idscanner.guardian.data.ClassRoutine
 import com.institution.idscanner.guardian.data.ExamRoutine
+import com.institution.idscanner.guardian.data.FeeRecord
 import com.institution.idscanner.guardian.data.GuardianRepository
 import com.institution.idscanner.guardian.data.Holiday
 import com.institution.idscanner.guardian.data.HomeworkItem
@@ -97,6 +98,30 @@ class GuardianViewModel(
                         ?.attendanceFor(linked.student.studentId)
                         ?.collect { _selectedAttendance.value = it }
                         ?: run { _selectedAttendance.value = emptyList() }
+                }
+            }
+        }
+    }
+
+    /** Fee records for the selected student (all months, newest first). */
+    private val _selectedFees =
+        MutableStateFlow<List<FeeRecord>>(emptyList())
+    val selectedFees: StateFlow<List<FeeRecord>> =
+        _selectedFees.asStateFlow()
+
+    init {
+        // Follows the selected student, same pattern as attendance
+        // above: each new selection cancels the previous student's
+        // listener and subscribes to the new one.
+        viewModelScope.launch {
+            selectedStudent.collectLatest { linked ->
+                if (linked == null) {
+                    _selectedFees.value = emptyList()
+                } else {
+                    repositories[linked.ownerUid]
+                        ?.feesFor(linked.student.studentId)
+                        ?.collect { _selectedFees.value = it }
+                        ?: run { _selectedFees.value = emptyList() }
                 }
             }
         }

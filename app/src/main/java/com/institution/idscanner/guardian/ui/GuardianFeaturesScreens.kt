@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CheckCircle
@@ -67,8 +68,8 @@ import java.util.Calendar
 
 /**
  * Read-only guardian feature screens: home tile grid, attendance
- * dashboard + monthly calendar, exam routine, notices, homework and
- * class routine. No add/edit/delete, no scan, no admin — every screen
+ * dashboard + monthly calendar, exam routine, notices, homework,
+ * class routine and fees. No add/edit/delete, no scan, no admin — every screen
  * only displays Firestore data for the linked student.
  *
  * ALL UI text is in Bengali. The home grid keeps the existing
@@ -106,7 +107,8 @@ fun HomeGridScreen(vm: GuardianViewModel, onNavigate: (String) -> Unit) {
         HomeTile("পরীক্ষার রুটিন", Icons.Filled.MenuBook, "examRoutine", GuardianGreen),
         HomeTile("ক্লাস রুটিন", Icons.Filled.Schedule, "classRoutine", GuardianGreenLight),
         HomeTile("নোটিশ", Icons.Filled.Description, "notices", Gold),
-        HomeTile("হোমওয়ার্ক", Icons.Filled.Assignment, "homework", PresentGreen)
+        HomeTile("হোমওয়ার্ক", Icons.Filled.Assignment, "homework", PresentGreen),
+        HomeTile("বেতন ও ফি", Icons.Filled.AccountBalanceWallet, "fees", Gold)
     )
 
     LazyVerticalGrid(
@@ -709,6 +711,122 @@ fun ClassRoutineScreen(vm: GuardianViewModel, onBack: () -> Unit) {
                     }
                 }
                 item { Spacer(Modifier.height(12.dp)) }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------- fees
+
+/** Bengali month label for a "yyyy-MM" monthKey, e.g. "ডিসেম্বর ২০২৬"; falls back to the raw key. */
+private fun bengaliMonthKeyLabel(monthKey: String): String {
+    val parts = monthKey.split("-")
+    if (parts.size != 2) return monthKey
+    val year = parts[0].toIntOrNull() ?: return monthKey
+    val month = parts[1].toIntOrNull() ?: return monthKey
+    if (month !in 1..12) return monthKey
+    return "${AttendanceStatus.BENGALI_MONTHS[month - 1]} ${AttendanceStatus.toBengaliDigits(year.toString())}"
+}
+
+private fun feeKindLabel(kind: String): String = when (kind) {
+    "monthly" -> "মাসিক বেতন"
+    "exam" -> "পরীক্ষা ফি"
+    else -> kind.ifBlank { "ফি" }
+}
+
+/** Taka amount without a trailing ".0": 500.0 -> "৫০০", 250.5 -> "২৫০.৫". */
+private fun formatTaka(amount: Double): String {
+    val text = if (amount == amount.toLong().toDouble()) {
+        amount.toLong().toString()
+    } else {
+        amount.toString().trimEnd('0').trimEnd('.')
+    }
+    return AttendanceStatus.toBengaliDigits(text)
+}
+
+/**
+ * Fees for the linked student only, read-only: total due (মোট বকেয়া)
+ * at the top, then one card per record with month, kind, amount and
+ * status (পরিশোধ with paid date, or বকেয়া). No toggles, no editing,
+ * no writes — the scanner app (admin) writes the fees collection.
+ */
+@Composable
+fun FeesScreen(vm: GuardianViewModel, onBack: () -> Unit) {
+    val selected by vm.selectedStudent.collectAsState()
+    val fees by vm.selectedFees.collectAsState()
+    val institutionName by vm.institutionName.collectAsState()
+    val linked = selected
+    val ownerInstitutionName by remember(linked?.ownerUid) {
+        vm.institutionNameFor(linked?.ownerUid.orEmpty())
+    }.collectAsState(initial = "")
+    val cardInstitutionName = ownerInstitutionName.ifBlank { institutionName }
+    val dateFmt = remember { AttendanceStatus.dateFormat() }
+    val totalDue = fees.filter { !it.paid }.sumOf { it.amount }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        ScreenHeader("বেতন ও ফি", onBack)
+        if (linked == null) {
+            EmptyStateText("কোনো ছাত্র সংযুক্ত নেই।")
+            return
+        }
+        StudentHeaderCard(linked, cardInstitutionName)
+        SectionSpacer()
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("মোট বকেয়া", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${formatTaka(totalDue)} টাকা",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = if (totalDue > 0) AbsentRed else PresentGreen
+                )
+            }
+        }
+        SectionSpacer()
+        if (fees.isEmpty()) {
+            EmptyStateText("কোনো বেতন / ফি-র তথ্য নেই।")
+            Text(
+                "বেতন ও ফি-র তথ্য মাদ্রাসা থেকে যোগ করা হয়।",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            return
+        }
+        LazyColumn {
+            items(fees) { fee ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                bengaliMonthKeyLabel(fee.monthKey),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                if (fee.paid) "পরিশোধ" else "বকেয়া",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (fee.paid) PresentGreen else AbsentRed
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${feeKindLabel(fee.kind)} • ${formatTaka(fee.amount)} টাকা",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (fee.paid) {
+                            val paidAt = fee.paidAt
+                            if (paidAt != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "পরিশোধের তারিখ: ${dateFmt.format(paidAt)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Grey700
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -38,7 +38,9 @@ import kotlinx.coroutines.tasks.await
  *  - Exam routines, notices, homework and class routines are read
  *    with collection listeners (no orderBy, sorted in memory, so no
  *    composite index is needed); the UI filters homework / class
- *    routines to the linked student's class. Until the scanner app
+ *    routines to the linked student's class. Fees are read with
+ *    whereEqualTo("studentId", ...) for the linked id only, sorted
+ *    in memory by monthKey (newest first). Until the scanner app
  *    writes these collections they stay empty — the reads still work
  *    (Firestore is schemaless) and show an empty state.
  *  - Students are read one document at a time (per-document listeners),
@@ -77,6 +79,7 @@ class GuardianRepository(private val ownerUid: String) {
     private fun noticesRef() = userDoc().collection("notices")
     private fun homeworkRef() = userDoc().collection("homework")
     private fun classRoutinesRef() = userDoc().collection("classRoutines")
+    private fun feesRef() = userDoc().collection("fees")
     private fun profileRef() = userDoc().collection("settings").document("profile")
 
     /**
@@ -188,6 +191,22 @@ class GuardianRepository(private val ownerUid: String) {
                 val list = snap?.documents?.mapNotNull { doc ->
                     doc.toObject(ClassRoutine::class.java)?.also { it.id = doc.id }
                 }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Fee records for one linked student, newest month first (in memory, no index needed). */
+    fun feesFor(studentId: String): Flow<List<FeeRecord>> = callbackFlow {
+        val reg = feesRef().whereEqualTo("studentId", studentId)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(FeeRecord::class.java)?.also { it.id = doc.id }
+                }.orEmpty().sortedWith(
+                    compareByDescending<FeeRecord> { it.monthKey }
+                        .thenBy { if (it.kind == "monthly") 0 else 1 }
+                        .thenBy { it.kind }
+                )
                 trySend(list)
             }
         awaitClose { reg.remove() }

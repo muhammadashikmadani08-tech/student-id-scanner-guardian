@@ -229,6 +229,18 @@ service cloud.firestore {
       allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
     }
 
+    // ---- Fees (read-only for guardians of this owner) ----
+    // Same pattern as examRoutines / notices / homework /
+    // classRoutines above (see limit #2): the guardian client reads
+    // only the linked student's fee records (whereEqualTo studentId).
+    // Owner read/write is already granted by the recursive owner
+    // block at the top of this file; the explicit owner line below
+    // states the same owner-only write for this collection.
+    match /users/{userId}/fees/{feeId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
     // ---- Owner profile: institution name (read-only for guardians) ----
     match /users/{userId}/settings/profile {
       allow get: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);

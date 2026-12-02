@@ -205,6 +205,9 @@ fun GuardianNav(vm: GuardianViewModel) {
             composable("homework") {
                 HomeworkScreen(vm, onBack = { nav.popBackStack() })
             }
+            composable("fees") {
+                FeesScreen(vm, onBack = { nav.popBackStack() })
+            }
         }
     }
 }

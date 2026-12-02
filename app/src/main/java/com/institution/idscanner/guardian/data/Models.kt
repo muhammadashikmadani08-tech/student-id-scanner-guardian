@@ -8,8 +8,8 @@ import java.util.Date
  * Plain Firestore models. Every field has a default value so Firestore's
  * `toObject()` can always construct them. Field names in Firestore match
  * the property names below. This app is READ-ONLY: it never writes
- * students, attendance, holidays, exam routines, notices, homework
- * or class routines.
+ * students, attendance, holidays, exam routines, notices, homework,
+ * class routines or fees.
  *
  * Layout in Firestore (per scanner-app owner, keyed by Firebase UID):
  *   users/{uid}/students/{studentId}
@@ -20,6 +20,7 @@ import java.util.Date
  *   users/{uid}/notices/{autoId}
  *   users/{uid}/homework/{autoId}
  *   users/{uid}/classRoutines/{autoId}
+ *   users/{uid}/fees/{studentId_yyyy-MM_kind}
  *   users/{uid}/settings/profile
  *   users/{uid}/guardianLinks/{linkId}
  *
@@ -213,4 +214,29 @@ data class ClassRoutine(
     var dayOfWeek: String = "",
     var subject: String = "",
     var time: String = ""
+)
+
+/**
+ * One fee record, written by the scanner app at
+ * users/{uid}/fees. Contract (scanner app owns the data):
+ *   studentId: student id, as stored
+ *   kind:      "monthly" (মাসিক বেতন) or "exam" (পরীক্ষা ফি)
+ *   monthKey:  "yyyy-MM" the fee belongs to
+ *   amount:    amount in BDT (monthly default 500; exam manual)
+ *   paid:      true when paid, false when due (বকেয়া)
+ *   paidAt:    Firestore timestamp when paid, null when unpaid
+ *   updatedAt: Firestore server timestamp of the last write
+ * Document id is "{studentId}_{yyyy-MM}_{kind}".
+ * Read-only for guardians; shown only for the linked student.
+ */
+data class FeeRecord(
+    @get:Exclude
+    var id: String = "",
+    var studentId: String = "",
+    var kind: String = "",
+    var monthKey: String = "",
+    var amount: Double = 0.0,
+    var paid: Boolean = false,
+    var paidAt: Date? = null,
+    var updatedAt: Date? = null
 )
