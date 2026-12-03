@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
@@ -65,6 +66,7 @@ import com.institution.idscanner.guardian.ui.theme.GuardianGreenLight
 import com.institution.idscanner.guardian.ui.theme.Ink
 import com.institution.idscanner.guardian.ui.theme.PresentGreen
 import java.util.Calendar
+import java.util.Date
 
 /**
  * Read-only guardian feature screens: home tile grid, attendance
@@ -108,8 +110,19 @@ fun HomeGridScreen(vm: GuardianViewModel, onNavigate: (String) -> Unit) {
         HomeTile("ক্লাস রুটিন", Icons.Filled.Schedule, "classRoutine", GuardianGreenLight),
         HomeTile("নোটিশ", Icons.Filled.Description, "notices", Gold),
         HomeTile("হোমওয়ার্ক", Icons.Filled.Assignment, "homework", PresentGreen),
-        HomeTile("বেতন ও ফি", Icons.Filled.AccountBalanceWallet, "fees", Gold)
+        HomeTile("বেতন ও ফি", Icons.Filled.AccountBalanceWallet, "fees", Gold),
+        HomeTile("ছুটির হাজিরা", Icons.Filled.Logout, "dismissal", GuardianGreenLight)
     )
+
+    // LIVE dismissal banner: today's dismissal record for the
+    // selected student, from the snapshot-listener flow — it
+    // appears/updates the moment the scanner app records a
+    // dismissal scan, with no manual refresh.
+    val dismissals by vm.selectedDismissals.collectAsState()
+    val todayDismissal = remember(dismissals) {
+        dismissals.firstOrNull { it.date == AttendanceStatus.dateString() }
+    }
+    val dismissalTimeFmt = remember { AttendanceStatus.timeFormat() }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -126,6 +139,24 @@ fun HomeGridScreen(vm: GuardianViewModel, onNavigate: (String) -> Unit) {
                     EmptyStateText("কোনো ছাত্র সংযুক্ত নেই।")
                 } else {
                     StudentHeaderCard(linked, cardInstitutionName)
+                }
+                if (linked != null && todayDismissal != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                "LIVE • মাদ্রাসা ছুটি হয়ে গেছে",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = PresentGreen
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${linked.student.name} • ছুটির সময়: " +
+                                    dismissalTimeFmt.format(Date(todayDismissal.scannedAt)),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -825,6 +856,66 @@ fun FeesScreen(vm: GuardianViewModel, onBack: () -> Unit) {
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// -------------------------------------------------------------- dismissal
+
+/**
+ * Dismissal ("ছুটির হাজিরা") history for the linked student only,
+ * read-only: newest first, one card per day with the Bengali date
+ * and the dismissal (scan) time in Dhaka time. The list is live —
+ * the snapshot-listener flow updates it the moment a dismissal
+ * scan is recorded, with no manual refresh. Written only by the
+ * scanner app's "ছুটির হাজিরা স্ক্যান" mode, in a separate
+ * collection from morning attendance.
+ */
+@Composable
+fun DismissalScreen(vm: GuardianViewModel, onBack: () -> Unit) {
+    val selected by vm.selectedStudent.collectAsState()
+    val dismissals by vm.selectedDismissals.collectAsState()
+    val institutionName by vm.institutionName.collectAsState()
+    val linked = selected
+    val ownerInstitutionName by remember(linked?.ownerUid) {
+        vm.institutionNameFor(linked?.ownerUid.orEmpty())
+    }.collectAsState(initial = "")
+    val cardInstitutionName = ownerInstitutionName.ifBlank { institutionName }
+    val timeFmt = remember { AttendanceStatus.timeFormat() }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        ScreenHeader("ছুটির হাজিরা", onBack)
+        if (linked == null) {
+            EmptyStateText("কোনো ছাত্র সংযুক্ত নেই।")
+            return
+        }
+        StudentHeaderCard(linked, cardInstitutionName)
+        SectionSpacer()
+        if (dismissals.isEmpty()) {
+            EmptyStateText("কোনো ছুটির হাজিরা নেই।")
+            Text(
+                "ছুটির সময় স্ক্যান হলে এখানে সময়সহ দেখাবে।",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            return
+        }
+        LazyColumn {
+            items(dismissals) { record ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(14.dp)) {
+                        val dayName = AttendanceStatus.dayNameFor(record.date)
+                        Text(
+                            AttendanceStatus.bengaliDateString(record.date) +
+                                if (dayName.isNotBlank()) " • $dayName" else "",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "ছুটির সময়: ${timeFmt.format(Date(record.scannedAt))}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                 }
             }

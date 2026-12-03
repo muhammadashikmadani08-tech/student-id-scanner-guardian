@@ -208,6 +208,9 @@ fun GuardianNav(vm: GuardianViewModel) {
             composable("fees") {
                 FeesScreen(vm, onBack = { nav.popBackStack() })
             }
+            composable("dismissal") {
+                DismissalScreen(vm, onBack = { nav.popBackStack() })
+            }
         }
     }
 }

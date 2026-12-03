@@ -8,6 +8,7 @@ import com.institution.idscanner.guardian.auth.EmailAuthManager
 import com.institution.idscanner.guardian.data.AttendanceRecord
 import com.institution.idscanner.guardian.data.AttendanceStatus
 import com.institution.idscanner.guardian.data.ClassRoutine
+import com.institution.idscanner.guardian.data.DismissalRecord
 import com.institution.idscanner.guardian.data.ExamRoutine
 import com.institution.idscanner.guardian.data.FeeRecord
 import com.institution.idscanner.guardian.data.GuardianRepository
@@ -122,6 +123,33 @@ class GuardianViewModel(
                         ?.feesFor(linked.student.studentId)
                         ?.collect { _selectedFees.value = it }
                         ?: run { _selectedFees.value = emptyList() }
+                }
+            }
+        }
+    }
+
+    /** Dismissal ("ছুটির হাজিরা") records for the selected student
+     *  (newest first). Live: the snapshot listener updates this flow
+     *  the moment a dismissal scan lands, so the home banner shows
+     *  the dismissal time without a refresh. */
+    private val _selectedDismissals =
+        MutableStateFlow<List<DismissalRecord>>(emptyList())
+    val selectedDismissals: StateFlow<List<DismissalRecord>> =
+        _selectedDismissals.asStateFlow()
+
+    init {
+        // Follows the selected student, same pattern as fees above:
+        // each new selection cancels the previous student's listener
+        // and subscribes to the new one.
+        viewModelScope.launch {
+            selectedStudent.collectLatest { linked ->
+                if (linked == null) {
+                    _selectedDismissals.value = emptyList()
+                } else {
+                    repositories[linked.ownerUid]
+                        ?.dismissalsFor(linked.student.studentId)
+                        ?.collect { _selectedDismissals.value = it }
+                        ?: run { _selectedDismissals.value = emptyList() }
                 }
             }
         }
