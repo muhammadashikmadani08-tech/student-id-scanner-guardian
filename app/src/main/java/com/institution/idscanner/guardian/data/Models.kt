@@ -8,12 +8,13 @@ import java.util.Date
  * Plain Firestore models. Every field has a default value so Firestore's
  * `toObject()` can always construct them. Field names in Firestore match
  * the property names below. This app is READ-ONLY: it never writes
- * students, attendance, holidays, exam routines, notices, homework,
+ * students, attendance, dismissal, holidays, exam routines, notices, homework,
  * class routines or fees.
  *
  * Layout in Firestore (per scanner-app owner, keyed by Firebase UID):
  *   users/{uid}/students/{studentId}
  *   users/{uid}/attendance/{studentId_yyyy-MM-dd}
+ *   users/{uid}/dismissal/{studentId_yyyy-MM-dd}
  *   users/{uid}/holidays/{autoId}
  *   users/{uid}/notifications/{autoId}
  *   users/{uid}/examRoutines/{autoId}
@@ -60,6 +61,23 @@ data class Student(
  * Copied field-for-field from the cloud app's AttendanceRecord.
  */
 data class AttendanceRecord(
+    @get:Exclude
+    var id: String = "",
+    var studentId: String = "",
+    var date: String = "",
+    var scannedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * One dismissal ("ছুটির হাজিরা") record per student per day, written
+ * by the scanner app's dismissal scan mode into the SEPARATE
+ * users/{uid}/dismissal collection — never morning attendance.
+ * [date] is "yyyy-MM-dd" in the Asia/Dhaka timezone. The document
+ * id is "$studentId_$date", so repeat scans on the same day
+ * overwrite the same document (latest time wins).
+ * Copied field-for-field from the cloud app's DismissalRecord.
+ */
+data class DismissalRecord(
     @get:Exclude
     var id: String = "",
     var studentId: String = "",

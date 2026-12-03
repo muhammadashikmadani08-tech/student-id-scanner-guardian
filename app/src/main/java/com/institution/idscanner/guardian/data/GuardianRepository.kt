@@ -21,7 +21,7 @@ import kotlinx.coroutines.tasks.await
  * verified email. Each matching document yields its ownerUid (from
  * the document path users/{ownerUid}/guardianLinks/{linkId}) and its
  * studentIds. This repository then reads ONLY that owner's
- * students/attendance/holidays/notifications, and only the linked
+ * students/attendance/dismissal/holidays/notifications, and only the linked
  * studentIds.
  *
  * HONEST LIMITS (also in README-GUARDIAN.md and firestore-guardian.rules):
@@ -73,6 +73,7 @@ class GuardianRepository(private val ownerUid: String) {
     private fun userDoc() = db.collection("users").document(ownerUid)
     private fun studentsRef() = userDoc().collection("students")
     private fun attendanceRef() = userDoc().collection("attendance")
+    private fun dismissalRef() = userDoc().collection("dismissal")
     private fun holidaysRef() = userDoc().collection("holidays")
     private fun notificationsRef() = userDoc().collection("notifications")
     private fun examRoutinesRef() = userDoc().collection("examRoutines")
@@ -119,6 +120,24 @@ class GuardianRepository(private val ownerUid: String) {
                 val list = snap?.documents?.mapNotNull { doc ->
                     doc.toObject(AttendanceRecord::class.java)?.also { it.id = doc.id }
                 }.orEmpty().sortedBy { it.date }
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Dismissal ("ছুটির হাজিরা") records for one linked student,
+     *  newest first. Same pattern as [feesFor]: whereEqualTo on one
+     *  field (no composite index), sorted in memory. The snapshot
+     *  listener keeps the home banner live while the app is open. */
+    fun dismissalsFor(studentId: String): Flow<List<DismissalRecord>> = callbackFlow {
+        val reg = dismissalRef().whereEqualTo("studentId", studentId)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(DismissalRecord::class.java)?.also { it.id = doc.id }
+                }.orEmpty().sortedWith(
+                    compareByDescending<DismissalRecord> { it.date }
+                        .thenByDescending { it.scannedAt }
+                )
                 trySend(list)
             }
         awaitClose { reg.remove() }
