@@ -241,6 +241,17 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    // ---- Dismissal (read-only for guardians of this owner) ----
+    // Same pattern as fees above: the guardian client reads only
+    // the linked student's dismissal records (whereEqualTo
+    // studentId). Owner read/write is already granted by the
+    // recursive owner block at the top of this file; the explicit
+    // owner line below states the same owner-only write.
+    match /users/{userId}/dismissal/{dismissalId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
     // ---- Owner profile: institution name (read-only for guardians) ----
     match /users/{userId}/settings/profile {
       allow get: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
