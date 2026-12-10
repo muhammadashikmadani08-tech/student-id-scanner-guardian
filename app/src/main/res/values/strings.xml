@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">গার্ডিয়ান অ্যাপ</string>
+    <string name="widget_description">সন্তানের আজকের হাজিরা, ছুটি ও বেতনের তথ্য — অ্যাপ না খুলেই।</string>
 </resources>

@@ -18,26 +18,20 @@ import com.institution.idscanner.guardian.R
 /**
  * Receives FCM messages for the guardian app.
  *
- * The Cloud Function (functions/index.js) is the primary writer of the
- * notification history: on every new attendance record it sends the FCM
- * message AND writes users/{uid}/notifications/{autoId}. This service
- * handles the message on the device for completeness:
- *  - data messages (the function sends data + notification payloads):
- *    writes the same history document (same fields) so the in-app
- *    history list shows the notification even if the function's write
- *    and the device delivery race, and shows a system notification
- *    when the app is in the foreground (Firebase shows notification
- *    payloads automatically only when the app is backgrounded).
- *  - The history write is best-effort and de-duplicated only by the
- *    function's write: if both the function and this service write,
- *    two history entries can appear for one attendance event. The
- *    function is the source of truth; this client-side write exists so
- *    the history still updates when a message is delivered directly.
- *    If duplicates ever appear, remove the client-side write here and
- *    keep only the function (see README-GUARDIAN.md).
+ * The sender is the PHP push endpoint (fcm-push/notify.php on the
+ * madrasa's hosting — no Blaze / Cloud Functions): on every
+ * attendance/dismissal scan the scanner app tells the endpoint, which
+ * sends the FCM message (data + notification payloads) to the tokens
+ * stored on the guardian link. This service handles the message on
+ * the device:
+ *  - data messages: writes the history document (same fields) so
+ *    the in-app history list shows the notification. The PHP
+ *    endpoint itself never writes history — this client-side write
+ *    is the only one — so a duplicate entry can only appear if FCM
+ *    delivers the same message twice, which is rare.
  *
- * Expected data payload keys from the function: ownerUid, studentId,
- * title, body. Without ownerUid/studentId the history write is
+ * Expected data payload keys from the endpoint: ownerUid, studentId,
+ * event, title, body. Without ownerUid/studentId the history write is
  * skipped (a system notification is still shown from the notification
  * payload, if present).
  */

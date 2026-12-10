@@ -47,5 +47,20 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="guardian_attendance" />
+
+        <!-- Home-screen widget: student's name, today's attendance and
+             dismissal status, and the fee line. Refreshed by WorkManager
+             every 15 minutes (see GuardianWidgetProvider); the widget
+             itself never talks to Firestore. -->
+        <receiver
+            android:name=".widget.GuardianWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/guardian_widget_info" />
+        </receiver>
     </application>
 </manifest>

@@ -1,6 +1,13 @@
 /**
  * Cloud Functions for the Guardian app — CODE ONLY, not deployed.
  *
+ * SUPERSEDED (v1.5): Blaze billing is blocked for this project, so
+ * Cloud Functions can never be deployed here. Push notifications now
+ * go through the PHP endpoint (fcm-push-backend/notify.php) on the
+ * madrasa's hosting + FCM HTTP v1. This file is kept for reference
+ * only and is NOT deployed. Do not revive it without also removing
+ * the PHP endpoint, or guardians would get every notification twice.
+ *
  * Trigger: a new attendance document is created at
  *   users/{uid}/attendance/{docId}
  * by the scanner app (markAttendance uses set() on the fixed document
