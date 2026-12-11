@@ -42,18 +42,21 @@ class WidgetRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val user = FirebaseAuth.getInstance().currentUser
-        if (user == null) {
-            storeMessage("অ্যাপে সাইন ইন করুন")
-            return Result.success()
-        }
-        val email = user.email?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        if (email.isBlank()) {
-            storeMessage("অ্যাপে সাইন ইন করুন")
-            return Result.success()
-        }
-
+        // Everything, including the Auth lookup, stays inside the
+        // try: an uninitialised FirebaseApp must retry like any
+        // other transient failure, never crash the worker.
         return try {
+            val user = FirebaseAuth.getInstance().currentUser
+            if (user == null) {
+                storeMessage("অ্যাপে সাইন ইন করুন")
+                return Result.success()
+            }
+            val email = user.email?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            if (email.isBlank()) {
+                storeMessage("অ্যাপে সাইন ইন করুন")
+                return Result.success()
+            }
+
             when (val resolved = GuardianRepository.resolveLinks(email)) {
                 is GuardianRepository.ResolveResult.NotRegistered -> {
                     storeMessage("কোনো শিক্ষার্থী যুক্ত নেই")

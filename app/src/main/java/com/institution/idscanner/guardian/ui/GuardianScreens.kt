@@ -171,7 +171,7 @@ fun HolidaysScreen(vm: GuardianViewModel) {
     }
 }
 
-/** Notification history, newest first — written by the Cloud Function (see functions/index.js). */
+/** Notification history, newest first — written when a push notification is received (see GuardianMessagingService). */
 @Composable
 fun NotificationsScreen(vm: GuardianViewModel) {
     val notifications by vm.notifications.collectAsState()
@@ -184,7 +184,7 @@ fun NotificationsScreen(vm: GuardianViewModel) {
         if (notifications.isEmpty()) {
             EmptyStateText("এখনো কোনো নোটিফিকেশন আসেনি।")
             Text(
-                "সন্তান হাজির হলে এখানে নোটিফিকেশন দেখাবে। ফোনে সরাসরি নোটিফিকেশন পেতে Cloud Function চালু থাকতে হবে (README-GUARDIAN.md দেখুন)।",
+                "সন্তান হাজির হলে বা ছুটি হলে এখানে নোটিফিকেশন দেখাবে।",
                 style = MaterialTheme.typography.bodyMedium
             )
             return

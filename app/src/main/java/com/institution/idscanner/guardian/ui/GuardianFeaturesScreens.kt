@@ -114,6 +114,15 @@ fun HomeGridScreen(vm: GuardianViewModel, onNavigate: (String) -> Unit) {
         HomeTile("ছুটির হাজিরা", Icons.Filled.Logout, "dismissal", GuardianGreenLight)
     )
 
+    // LIVE attendance banner: today's attendance record for the
+    // selected student, from the snapshot-listener flow — shown
+    // ABOVE the dismissal banner below, in the same style, the
+    // moment the scanner app records an attendance scan.
+    val attendances by vm.selectedAttendance.collectAsState()
+    val todayAttendance = remember(attendances) {
+        attendances.firstOrNull { it.date == AttendanceStatus.dateString() }
+    }
+
     // LIVE dismissal banner: today's dismissal record for the
     // selected student, from the snapshot-listener flow — it
     // appears/updates the moment the scanner app records a
@@ -139,6 +148,24 @@ fun HomeGridScreen(vm: GuardianViewModel, onNavigate: (String) -> Unit) {
                     EmptyStateText("কোনো ছাত্র সংযুক্ত নেই।")
                 } else {
                     StudentHeaderCard(linked, cardInstitutionName)
+                }
+                if (linked != null && todayAttendance != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                "LIVE • উপস্থিত হয়েছে",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = PresentGreen
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${linked.student.name} • হাজিরার সময়: " +
+                                    dismissalTimeFmt.format(Date(todayAttendance.scannedAt)),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
                 }
                 if (linked != null && todayDismissal != null) {
                     Spacer(Modifier.height(12.dp))
