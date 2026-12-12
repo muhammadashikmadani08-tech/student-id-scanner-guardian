@@ -132,12 +132,20 @@ data class NotificationItem(
  *   fcmTokens:  FCM device tokens, maintained by THIS app with
  *               FieldValue.arrayUnion — never overwrite studentIds
  *               when adding a token.
+ *   verified:   guardian-email verification (scanner v1.18):
+ *               false = pending, the code has not been entered yet;
+ *               true = verified. NULL (field missing) = a link
+ *               written before v1.18, grandfathered as verified.
+ *               Nullable on purpose: Firestore leaves a missing
+ *               Boolean field null, and this app must not treat
+ *               old links as pending.
  */
 data class GuardianLink(
     var email: String = "",
     var phone: String = "",
     var studentIds: List<String> = emptyList(),
-    var fcmTokens: List<String> = emptyList()
+    var fcmTokens: List<String> = emptyList(),
+    var verified: Boolean? = null
 )
 
 /**

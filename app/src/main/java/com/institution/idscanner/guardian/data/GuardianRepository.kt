@@ -282,7 +282,17 @@ class GuardianRepository(private val ownerUid: String) {
                     val ownerUid = doc.reference.parent.parent?.id ?: return@mapNotNull null
                     val link = doc.toObject(GuardianLink::class.java) ?: return@mapNotNull null
                     ResolvedLink(ownerUid, doc.id, link)
-                }.filter { it.link.studentIds.isNotEmpty() }
+                }
+                    // Guardian-email verification (v1.8): exclude
+                    // links pending verification (verified
+                    // explicitly false). verified=true and a
+                    // missing field (pre-v1.18 links, null) are
+                    // both included. The Firestore query itself
+                    // is unchanged — filtering happens here, so
+                    // enforcement still depends on the Firestore
+                    // rules update (see report: rules NOT changed
+                    // in this working copy).
+                    .filter { it.link.studentIds.isNotEmpty() && it.link.verified != false }
                 if (links.isEmpty()) ResolveResult.NotRegistered
                 else ResolveResult.Authorized(links)
             } catch (e: Exception) {
