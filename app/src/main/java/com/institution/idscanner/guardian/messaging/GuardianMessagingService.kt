@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -94,6 +96,8 @@ class GuardianMessagingService : FirebaseMessagingService() {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -102,7 +106,12 @@ class GuardianMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
-        const val CHANNEL_ID = "guardian_attendance"
+        // New channel ID for v1.7: Android never applies new
+        // importance/sound settings to an already-created channel,
+        // so a new ID guarantees the sound channel is created fresh
+        // on phones that already ran v1.5/v1.6. The old silent
+        // channel is deleted in createChannel() below.
+        const val CHANNEL_ID = "guardian_attendance_sound"
         private const val NOTIFICATION_ID = 1001
         private const val TAG = "GuardianMessaging"
 
@@ -111,12 +120,23 @@ class GuardianMessagingService : FirebaseMessagingService() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            // Remove the old v1.5/v1.6 channel, which was created
+            // without an explicit sound, so it no longer appears.
+            manager.deleteNotificationChannel("guardian_attendance")
             if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "হাজিরা নোটিফিকেশন",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "সন্তানের হাজিরার নোটিফিকেশন" }
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "সন্তানের হাজিরার নোটিফিকেশন"
+                setSound(soundUri, audioAttributes)
+            }
             manager.createNotificationChannel(channel)
         }
     }

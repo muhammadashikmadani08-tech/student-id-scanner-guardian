@@ -46,7 +46,7 @@
             android:resource="@mipmap/ic_launcher" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="guardian_attendance" />
+            android:value="guardian_attendance_sound" />
 
         <!-- Home-screen widget: student's name, today's attendance and
              dismissal status, and the fee line. Refreshed by WorkManager
